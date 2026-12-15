@@ -140,6 +140,7 @@ fi
 say "Checking the server"
 URL="http://127.0.0.1:$PORT/"
 STARTED=""
+trap '[ -n "${STARTED:-}" ] && kill "$STARTED" 2>/dev/null || true' EXIT  # never leave the test server behind
 if curl -s -o /dev/null --max-time 2 "$URL"; then
   echo "    a Qwen server is already running on port $PORT; checking that one"
 else
