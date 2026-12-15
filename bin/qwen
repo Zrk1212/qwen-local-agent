@@ -1,0 +1,6 @@
+#!/bin/sh
+# Chat with the local Qwen model in the terminal, with web search. See __DIR__/chat.py
+export PATH="$HOME/.local/bin:/opt/homebrew/bin:/usr/local/bin:$PATH"
+DIR="__DIR__"
+if [ -f "$DIR/local.env" ]; then set -a; . "$DIR/local.env"; set +a; fi
+exec "$DIR/.venv/bin/python" "$DIR/chat.py" "$@"

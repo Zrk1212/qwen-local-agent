@@ -1,0 +1,148 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta name="color-scheme" content="dark light">
+<title>Qwen Code</title>
+<link rel="icon" href="data:image/svg+xml,<svg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 16 16' shape-rendering='crispEdges'><rect width='16' height='16' fill='black'/><path d='M7 2h2v12H7zM2 7h12v2H2zM4 4h2v2H4zM10 4h2v2h-2zM4 10h2v2H4zM10 10h2v2h-2z' fill='white'/></svg>">
+<link rel="stylesheet" href="/static/app.css">
+<link rel="stylesheet" href="/static/vendor/hl-dark.min.css" media="(prefers-color-scheme: dark)">
+<link rel="stylesheet" href="/static/vendor/hl-light.min.css" media="(prefers-color-scheme: light)">
+<script src="/static/vendor/marked.min.js"></script>
+<script src="/static/vendor/purify.min.js"></script>
+<script src="/static/vendor/highlight.min.js"></script>
+</head>
+<body>
+<div class="app" id="app">
+  <div class="scrim" id="scrim"></div>
+  <!-- ============================ sidebar -->
+  <aside class="side glass" aria-label="Sessions">
+    <div class="side-top">
+      <div class="brand"><span class="brand-name">Qwen Code</span></div>
+      <button class="side-btn primary" id="newBtn">
+        <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round"><path d="M12 5v14M5 12h14"/></svg>
+        New session <kbd class="k">⌘K</kbd>
+      </button>
+      <label class="search">
+        <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><circle cx="11" cy="11" r="7"/><path d="M20 20l-3.5-3.5"/></svg>
+        <input id="search" placeholder="Search sessions" aria-label="Search sessions">
+      </label>
+    </div>
+    <div class="sessions" id="sessions"></div>
+    <div class="side-foot">
+      <button class="side-btn" id="settingsBtn">
+        <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="12" r="3"/><path d="M19.4 15a1.7 1.7 0 00.3 1.8l.1.1a2 2 0 11-2.8 2.8l-.1-.1a1.7 1.7 0 00-1.8-.3 1.7 1.7 0 00-1 1.5V21a2 2 0 11-4 0v-.1a1.7 1.7 0 00-1.1-1.5 1.7 1.7 0 00-1.8.3l-.1.1a2 2 0 11-2.8-2.8l.1-.1a1.7 1.7 0 00.3-1.8 1.7 1.7 0 00-1.5-1H3a2 2 0 110-4h.1a1.7 1.7 0 001.5-1.1 1.7 1.7 0 00-.3-1.8l-.1-.1a2 2 0 112.8-2.8l.1.1a1.7 1.7 0 001.8.3H9a1.7 1.7 0 001-1.5V3a2 2 0 114 0v.1a1.7 1.7 0 001 1.5 1.7 1.7 0 001.8-.3l.1-.1a2 2 0 112.8 2.8l-.1.1a1.7 1.7 0 00-.3 1.8V9a1.7 1.7 0 001.5 1H21a2 2 0 110 4h-.1a1.7 1.7 0 00-1.5 1z"/></svg>
+        Settings <kbd class="k">⌘,</kbd>
+      </button>
+      <div class="status-row" id="statusRow" role="button" tabindex="0" title="Ollama status. Click to start it if it's off."><span class="dot" id="dot"></span><span id="statusText">Connecting…</span></div>
+    </div>
+  </aside>
+
+  <!-- ============================ main -->
+  <main class="main">
+    <div class="header glass" id="header">
+      <button class="icon-btn" id="sideBtn" title="Toggle sidebar (⌘B)" aria-label="Toggle sidebar">
+        <svg width="17" height="17" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7"><rect x="3" y="4" width="18" height="16" rx="3"/><path d="M9 4v16"/></svg>
+      </button>
+      <div class="h-title" id="title" title="Click to rename" role="button" tabindex="0"></div>
+      <button class="chip folder" id="folderBtn" title="Change working folder">
+        <svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linejoin="round"><path d="M3 7a2 2 0 012-2h4l2 2h8a2 2 0 012 2v8a2 2 0 01-2 2H5a2 2 0 01-2-2z"/></svg>
+        <span id="folderText">~</span>
+      </button>
+      <button class="chip instr hidden" id="instrChip" title="Project instructions loaded from this folder">
+        <svg width="12" height="12" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linejoin="round"><path d="M14 3H6a2 2 0 00-2 2v14a2 2 0 002 2h12a2 2 0 002-2V9z"/><path d="M14 3v6h6"/></svg>
+        <span id="instrText">AGENTS.md</span>
+      </button>
+      <div class="grow"></div>
+      <button class="icon-btn hide-sm" id="planBtn" title="Plan" aria-label="Plan"><svg width="17" height="17" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round"><path d="M9 6h11M9 12h11M9 18h11"/><path d="M4 6l1 1 2-2M4 12l1 1 2-2M4 18l1 1 2-2"/></svg></button>
+      <button class="icon-btn hide-sm" id="browserBtn" title="Browser" aria-label="Browser"><svg width="17" height="17" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8"><circle cx="12" cy="12" r="9"/><path d="M3 12h18M12 3c2.5 2.5 3.8 5.5 3.8 9s-1.3 6.5-3.8 9c-2.5-2.5-3.8-5.5-3.8-9S9.5 5.5 12 3z"/></svg></button>
+      <button class="icon-btn hide-sm" id="termBtn" title="Terminal" aria-label="Terminal"><svg width="17" height="17" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><rect x="3" y="4" width="18" height="16" rx="2.5"/><path d="M7 9l3 3-3 3M13 15h4"/></svg></button>
+      <button class="icon-btn" id="panelBtn" title="Toggle side panel (⌘.)" aria-label="Toggle side panel"><svg width="17" height="17" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7"><rect x="3" y="4" width="18" height="16" rx="3"/><path d="M15 4v16"/></svg></button>
+      <div class="sep hide-sm"></div>
+      <button class="icon-btn" id="moreBtn" title="Session actions" aria-label="Session actions"><svg width="17" height="17" viewBox="0 0 24 24" fill="currentColor"><circle cx="5" cy="12" r="1.7"/><circle cx="12" cy="12" r="1.7"/><circle cx="19" cy="12" r="1.7"/></svg></button>
+    </div>
+
+    <div class="scroll" id="scroll">
+      <div class="empty" id="empty">
+        <div class="mark"><svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round"><path d="M12 3v18M3 12h18M5.6 5.6l12.8 12.8M18.4 5.6L5.6 18.4"/></svg></div>
+        <h1 id="greet">What should we work on?</h1>
+        <p class="sub">Qwen runs on this Mac with a terminal, your files, its own browser, subagents and MCP tools. Working in <b id="emptyFolder">~</b></p>
+        <div class="cards">
+          <button class="card glass" data-prompt="/init">
+            <span class="ct"><svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linejoin="round"><path d="M14 3H6a2 2 0 00-2 2v14a2 2 0 002 2h12a2 2 0 002-2V9z"/><path d="M14 3v6h6"/></svg>Set up this project</span>
+            <span class="cd">Map the code and write an AGENTS.md</span></button>
+          <button class="card glass" data-mode="plan" data-prompt="Look around this folder and propose a plan for the most valuable improvement you can find.">
+            <span class="ct"><svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><path d="M9 6h11M9 12h11M9 18h11"/><path d="M4 6l1 1 2-2M4 12l1 1 2-2M4 18l1 1 2-2"/></svg>Plan before building</span>
+            <span class="cd">Plan mode: read-only until you approve</span></button>
+          <button class="card glass" data-prompt="Check my Mac: free disk space, memory pressure, the biggest folders in my home directory, and anything using a lot of CPU right now.">
+            <span class="ct"><svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><rect x="3" y="4" width="18" height="16" rx="2.5"/><path d="M7 9l3 3-3 3M13 15h4"/></svg>Health-check my Mac</span>
+            <span class="cd">Disk, memory and CPU via the terminal</span></button>
+          <button class="card glass" data-prompt="Research the top 3 tech news stories today. Use research subagents in parallel, then summarize each in two sentences with sources.">
+            <span class="ct"><svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><circle cx="11" cy="11" r="7"/><path d="M20 20l-3.5-3.5"/></svg>Research in parallel</span>
+            <span class="cd">Subagents search and cite sources</span></button>
+        </div>
+        <div class="tips"><span><kbd>/</kbd> commands</span><span><kbd>⇧⇥</kbd> switch mode</span><span><kbd>⌘K</kbd> new session</span><span><kbd>Esc</kbd> stop</span></div>
+      </div>
+      <div class="thread" id="thread" aria-live="polite"></div>
+    </div>
+
+    <div class="composer-wrap">
+      <button class="jump glass" id="jumpBtn" title="Jump to latest" aria-label="Jump to latest"><svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round"><path d="M12 5v14M6 13l6 6 6-6"/></svg></button>
+      <div class="slash glass" id="slash" role="listbox"></div>
+      <div class="composer glass" id="composer">
+        <div class="pending" id="pending"></div>
+        <textarea id="input" rows="1" placeholder="Ask Qwen to build, fix, research or run a command…" aria-label="Message" autofocus></textarea>
+        <div class="c-row">
+          <button class="pill icon" id="attachBtn" title="Attach files (or drag & drop, or paste)" aria-label="Attach files">
+            <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round"><path d="M21 11.5l-8.5 8.5a5 5 0 01-7-7L14 4.5a3.5 3.5 0 015 5l-8.5 8.5a2 2 0 01-3-3L15 7.5"/></svg>
+          </button>
+          <input type="file" id="fileInput" multiple hidden>
+          <button class="pill mode" id="modeBtn" title="Permission mode (Shift+Tab)"></button>
+          <button class="pill on" id="webBtn" title="Internet tools on/off" aria-pressed="true">
+            <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9"><circle cx="12" cy="12" r="9"/><path d="M3 12h18M12 3c2.5 2.5 3.8 5.5 3.8 9s-1.3 6.5-3.8 9c-2.5-2.5-3.8-5.5-3.8-9S9.5 5.5 12 3z"/></svg>
+            <span>Web</span>
+          </button>
+          <button class="pill effort" id="effortBtn" title="Thinking effort: how long Qwen thinks before answering"></button>
+          <div class="grow"></div>
+          <div class="ctx-ring" id="ctxRing" title="Context used"><svg width="20" height="20" viewBox="0 0 20 20"><circle class="bg" cx="10" cy="10" r="7.5"/><circle class="fg" id="ctxFg" cx="10" cy="10" r="7.5" stroke-dasharray="47.12" stroke-dashoffset="47.12"/></svg></div>
+          <select class="model-pick" id="model" title="Model" aria-label="Model"></select>
+          <button class="send" id="sendBtn" disabled title="Send (Enter)" aria-label="Send"></button>
+        </div>
+      </div>
+      <div class="c-hint"><span><kbd>⏎</kbd> send <kbd>⇧⏎</kbd> new line <kbd>/</kbd> commands</span><span><kbd>⇧⇥</kbd> mode · Qwen can make mistakes; check important work</span></div>
+    </div>
+  </main>
+
+  <!-- ============================ side panel -->
+  <section class="panel glass" id="panel" aria-label="Side panel">
+    <div class="tabs" role="tablist">
+      <button class="tab" data-tab="plan">Plan <span class="count" id="planCount"></span></button>
+      <button class="tab" data-tab="browser">Browser</button>
+      <button class="tab" data-tab="terminal">Terminal <span class="count" id="termCount"></span></button>
+      <button class="tab" data-tab="changes">Changes <span class="count" id="chgCount"></span></button>
+      <div class="grow"></div>
+      <button class="icon-btn" id="panelClose" title="Close panel" aria-label="Close panel"><svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><path d="M6 6l12 12M18 6L6 18"/></svg></button>
+    </div>
+    <div class="pane" data-pane="plan" id="planPane"></div>
+    <div class="pane browser" data-pane="browser">
+      <div class="urlbar">
+        <button class="icon-btn" id="bBack" title="Back" aria-label="Back"><svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><path d="M15 18l-6-6 6-6"/></svg></button>
+        <button class="icon-btn" id="bReload" title="Reload" aria-label="Reload"><svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><path d="M20 11a8 8 0 10-2.3 5.7M20 4v7h-7"/></svg></button>
+        <input id="bUrl" placeholder="Enter a URL" spellcheck="false" aria-label="URL">
+      </div>
+      <div class="viewport" id="bView"><div class="pane-empty">Qwen's browser is idle.<br>Ask it to visit a site, or type a URL above.<br><br>Click the page to click it; use the box below to type.</div></div>
+      <div class="btype"><input id="bType" placeholder="Type into the page, Enter to send" aria-label="Type into page"><button class="icon-btn" id="bScrollUp" title="Scroll up" aria-label="Scroll up"><svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><path d="M18 15l-6-6-6 6"/></svg></button><button class="icon-btn" id="bScrollDown" title="Scroll down" aria-label="Scroll down"><svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><path d="M6 9l6 6 6-6"/></svg></button></div>
+    </div>
+    <div class="pane terminal" data-pane="terminal" id="termPane"></div>
+    <div class="pane" data-pane="changes" id="chgPane"></div>
+  </section>
+</div>
+
+<div class="menu glass" id="menu" role="menu"></div>
+<div class="modal" id="modal" role="dialog" aria-modal="true"><div class="sheet glass" id="sheet"><header><span id="mTitle"></span><span class="grow"></span><button class="icon-btn" id="mClose" aria-label="Close"><svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><path d="M6 6l12 12M18 6L6 18"/></svg></button></header><div class="content" id="mBody"></div><footer id="mFoot"></footer></div></div>
+<div class="modal top" id="dialog" role="alertdialog" aria-modal="true"><div class="sheet small glass"><header><span id="dTitle"></span></header><div class="content" id="dBody"></div><footer id="dFoot"></footer></div></div>
+<div class="toast glass" id="toast" role="status"></div>
+<script src="/static/app.js"></script>
+</body>
+</html>

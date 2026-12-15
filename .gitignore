@@ -1,0 +1,17 @@
+.venv/
+__pycache__/
+*.pyc
+.DS_Store
+# everything below is per-machine data, never committed
+local.env
+settings.json
+memory.md
+mcp.json
+/AGENTS.md
+/commands/
+chats/
+workspace/
+knowledge/
+runs/
+browser-profile/
+.chat_history
