@@ -2,7 +2,7 @@
   "mcpServers": {
     "context7": {
       "url": "https://mcp.context7.com/mcp",
-      "autoApprove": true,
+      "autoApprove": false,
       "description": "Current documentation and code examples for any library or framework"
     },
     "git": {
@@ -21,7 +21,7 @@
         "--headless",
         "--isolated"
       ],
-      "disabled": false,
+      "disabled": true,
       "description": "Microsoft's Playwright browser automation (a second browser, separate from Qwen's own)"
     },
     "sequential-thinking": {

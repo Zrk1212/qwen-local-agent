@@ -99,9 +99,9 @@ TOKEN = _load_token()
 
 
 def redeem_nonce(key: str) -> bool:
-    """True once for the code the launcher just wrote: it must match, be under two minutes old, and is then deleted."""
+    """True once for the code the launcher just wrote: it must match, be under 30 seconds old, and is then deleted."""
     try:
-        fresh = time.time() - NONCE_FILE.stat().st_mtime < 120
+        fresh = time.time() - NONCE_FILE.stat().st_mtime < 30
         want = NONCE_FILE.read_text().strip()
     except OSError:
         return False
