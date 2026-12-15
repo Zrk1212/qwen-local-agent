@@ -150,7 +150,7 @@ else
 fi
 OK=1
 JAR="$(mktemp)"
-KEY="$(LC_ALL=C tr -dc 'A-Za-z0-9' < /dev/urandom | head -c 40)"
+KEY="$(.venv/bin/python -c 'import secrets; print(secrets.token_urlsafe(30))')"
 (umask 077; printf '%s' "$KEY" > "${QWEN_DATA:-$DIR}/.nonce")
 if curl -s -L --max-time 10 -c "$JAR" -b "$JAR" "$URL?k=$KEY" | grep -q 'id="greet"'; then echo "    server: OK ($URL)"; else echo "    server: FAILED. See ~/Library/Logs/qwen-ui.log"; OK=0; fi
 rm -f "$JAR"
