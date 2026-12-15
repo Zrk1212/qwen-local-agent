@@ -43,7 +43,7 @@ Pass `--model <name>` to choose a different one, or `--skip-models` to skip the 
 - The browser only opens http(s) pages and can never open Qwen's own server or Ollama. The page reader checks every redirect.
 - "Always allow" covers a command by its first word only when the command is plain. Anything with `$`, backticks,
   redirects, parentheses or a `VAR=` prefix is allowed only as that exact text.
-- The server answers only a window opened by `qwen-ui`, which signs it in with a key stored in `.token` (readable only by you).
+- The server answers only a window opened by `qwen-ui`, which signs it in with a one-time code; the lasting key lives in `.token`, readable only by you.
 - The password-file check on terminal commands reads the command as text. It catches the plain cases, not every
   way a shell can spell a path, so read commands before you approve them.
 

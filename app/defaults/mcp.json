@@ -1,0 +1,45 @@
+{
+  "mcpServers": {
+    "context7": {
+      "url": "https://mcp.context7.com/mcp",
+      "autoApprove": true,
+      "description": "Current documentation and code examples for any library or framework"
+    },
+    "git": {
+      "command": "uvx",
+      "args": [
+        "mcp-server-git"
+      ],
+      "disabled": false,
+      "description": "Structured git: status, diff, log, commit, branches"
+    },
+    "playwright": {
+      "command": "npx",
+      "args": [
+        "-y",
+        "@playwright/mcp@latest",
+        "--headless",
+        "--isolated"
+      ],
+      "disabled": false,
+      "description": "Microsoft's Playwright browser automation (a second browser, separate from Qwen's own)"
+    },
+    "sequential-thinking": {
+      "command": "npx",
+      "args": [
+        "-y",
+        "@modelcontextprotocol/server-sequential-thinking"
+      ],
+      "disabled": false,
+      "description": "Step-by-step reasoning scratchpad for hard problems"
+    },
+    "github": {
+      "url": "https://api.githubcopilot.com/mcp/",
+      "headers": {
+        "Authorization": "Bearer PASTE_A_GITHUB_TOKEN_HERE"
+      },
+      "disabled": true,
+      "description": "GitHub issues, pull requests and repos (needs a personal access token)"
+    }
+  }
+}

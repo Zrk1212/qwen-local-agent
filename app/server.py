@@ -71,9 +71,12 @@ if os.environ.get("QWEN_FAKE"):
 
 chat.interactive = True
 
-# A secret only this Mac user can read. The launcher passes it once in the URL, the page then holds it as a cookie,
-# and every API call must carry it. Without it another account on this Mac could drive the agent through the port.
+# A secret only this Mac user can read. The page holds it as a cookie and every API call must carry it; without it
+# another account on this Mac could drive the agent through the port. The launcher never puts it on a command line
+# (other users can read those with `ps`): it writes a one-time code to .nonce, opens /?k=<code>, and the server
+# swaps that code for the cookie and deletes it.
 TOKEN_FILE = DATA / ".token"
+NONCE_FILE = DATA / ".nonce"
 COOKIE = f"qwen_{PORT}"
 
 
@@ -93,6 +96,19 @@ def _load_token() -> str:
 
 
 TOKEN = _load_token()
+
+
+def redeem_nonce(key: str) -> bool:
+    """True once for the code the launcher just wrote: it must match, be under two minutes old, and is then deleted."""
+    try:
+        fresh = time.time() - NONCE_FILE.stat().st_mtime < 120
+        want = NONCE_FILE.read_text().strip()
+    except OSError:
+        return False
+    if not fresh or len(want) < 32 or not secrets.compare_digest(key.encode(), want.encode()):
+        return False
+    NONCE_FILE.unlink(missing_ok=True)
+    return True
 IMAGE_EXT = {".png", ".jpg", ".jpeg", ".gif", ".webp", ".heic", ".bmp"}
 HOME = str(Path.home())
 MODES = ("plan", "ask", "auto-edit", "full")
@@ -451,14 +467,17 @@ def protected_edit(ctx: "Ctx", args: dict) -> bool:
         p, home, data = T.resolve(ctx, args["path"]), Path.home().resolve(), DATA.resolve()
     except (OSError, ValueError):
         return True
-    if p.parent == home and p.name in RC_FILES:
+    # The Mac's disk ignores upper/lower case in names (~/.ZSHRC is ~/.zshrc), so compare everything lowercased.
+    low = lambda x: str(x).lower()  # noqa: E731
+    s = low(p)
+    if low(p.parent) == low(home) and p.name.lower() in RC_FILES:
         return True
     for d in (home / "Library" / "LaunchAgents", home / ".local" / "bin", home / ".config" / "git", APP.resolve(), data / "commands", data / "bin"):
-        if d == p or d in p.parents:
+        if s == low(d) or s.startswith(low(d) + "/"):
             return True
-    if p in {data / n for n in ("mcp.json", "settings.json", "AGENTS.md", "local.env", ".token", "chat.py", "agent.py", "install.sh")}:
+    if s in {low(data / n) for n in ("mcp.json", "settings.json", "AGENTS.md", "local.env", ".token", ".nonce", "chat.py", "agent.py", "install.sh")}:
         return True
-    return "/.git/hooks/" in str(p) + "/"
+    return "/.git/hooks/" in s + "/"
 
 
 def strict_reason(ctx: "Ctx", name: str, args: dict, group: str) -> str | None:
@@ -467,8 +486,10 @@ def strict_reason(ctx: "Ctx", name: str, args: dict, group: str) -> str | None:
         return "This touches a file that may hold passwords or keys."
     if group == "edit" and protected_edit(ctx, args):
         return "This changes a file that controls how your Mac or Qwen starts up or what Qwen is allowed to do."
-    if name == "browser_navigate" and T.url_check(str(args.get("url", "")))[0] == "ask":
-        return "Open a page on this Mac or your home network"
+    if name == "browser_navigate":
+        verdict, why = T.url_check(str(args.get("url", "")))
+        if verdict == "ask":
+            return why
     return None
 
 
@@ -994,7 +1015,7 @@ async def index(request: Request):
     if request.headers.get("host", "") not in (f"127.0.0.1:{PORT}", f"localhost:{PORT}"):
         return JSONResponse({"error": "bad host"}, 403)
     key = request.query_params.get("k", "")
-    if key and secrets.compare_digest(key, TOKEN):  # first open from the launcher: swap the key for a cookie
+    if key and redeem_nonce(key):  # opened by the launcher: swap its one-time code for the cookie
         resp = RedirectResponse("/", status_code=303)
         resp.set_cookie(COOKIE, TOKEN, max_age=31536000, httponly=True, samesite="lax", path="/")
         return resp

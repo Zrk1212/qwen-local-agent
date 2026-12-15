@@ -71,14 +71,20 @@ def url_check(url: str) -> tuple[str, str]:
         return "block", "Error: the browser only opens http(s) web pages, not files or internal browser pages."
     if "://" not in u:
         u = "https://" + u
+    # Refuse spellings that this check and the browser could read differently: backslashes, spaces, control
+    # characters, and a "user@" part in front of the host.
+    if re.search(r"[\\\s\x00-\x1f\x7f]", u):
+        return "block", "Error: that address contains characters the browser tool doesn't accept."
     p = urlparse(u)
     if p.scheme not in ("http", "https") or not p.hostname:
         return "block", "Error: the browser only opens http(s) web pages, not files or internal browser pages."
+    if "@" in p.netloc:
+        return "block", "Error: addresses with a user name in front of the site (user@site) aren't accepted."
     try:
         port = p.port or (443 if p.scheme == "https" else 80)
         ips = [ipaddress.ip_address(i[4][0]) for i in socket.getaddrinfo(p.hostname, None)]
-    except (socket.gaierror, ValueError):
-        return "", ""  # can't be resolved (or a bad port): the browser will report the error itself
+    except (socket.gaierror, ValueError, UnicodeError):
+        return "ask", "Open an address that couldn't be checked"  # unknown is not the same as safe
     if all(ip.is_global for ip in ips):
         return "", ""
     if any(ip.is_loopback or ip.is_unspecified for ip in ips) and port in APP_PORTS:

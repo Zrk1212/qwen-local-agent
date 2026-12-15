@@ -16,8 +16,10 @@ if ! curl -s -o /dev/null --max-time 2 "$URL"; then
   cd "$DIR" && nohup "$DIR/.venv/bin/python" "$DIR/app/server.py" >> "$HOME/Library/Logs/qwen-ui.log" 2>&1 &
   i=0; while [ $i -lt 80 ] && ! curl -s -o /dev/null --max-time 1 "$URL"; do sleep 0.25; i=$((i+1)); done
 fi
-# The server only talks to a window that has shown it this Mac user's private key (see app/server.py).
-KEY="$(cat "$DIR/.token" 2>/dev/null)"
+# The server only talks to a signed-in window. Sign this one in with a one-time code: it is written to a file only
+# this Mac user can read, and the server deletes it on first use, so seeing it in `ps` afterwards is useless.
+KEY="$(LC_ALL=C tr -dc 'A-Za-z0-9' < /dev/urandom | head -c 40)"
+(umask 077; printf '%s' "$KEY" > "$DIR/.nonce")
 if [ -d "/Applications/Google Chrome.app" ]; then
   open -na "Google Chrome" --args --app="$URL?k=$KEY" --window-size=1180,820
 else

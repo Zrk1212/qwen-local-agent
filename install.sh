@@ -150,7 +150,9 @@ else
 fi
 OK=1
 JAR="$(mktemp)"
-if curl -s -L --max-time 10 -c "$JAR" -b "$JAR" "$URL?k=$(cat .token 2>/dev/null)" | grep -q 'id="greet"'; then echo "    server: OK ($URL)"; else echo "    server: FAILED. See ~/Library/Logs/qwen-ui.log"; OK=0; fi
+KEY="$(LC_ALL=C tr -dc 'A-Za-z0-9' < /dev/urandom | head -c 40)"
+(umask 077; printf '%s' "$KEY" > "${QWEN_DATA:-$DIR}/.nonce")
+if curl -s -L --max-time 10 -c "$JAR" -b "$JAR" "$URL?k=$KEY" | grep -q 'id="greet"'; then echo "    server: OK ($URL)"; else echo "    server: FAILED. See ~/Library/Logs/qwen-ui.log"; OK=0; fi
 rm -f "$JAR"
 if [ -n "$STARTED" ]; then kill "$STARTED" 2>/dev/null || true; wait "$STARTED" 2>/dev/null || true; fi
 
