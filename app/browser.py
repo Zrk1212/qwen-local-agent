@@ -121,7 +121,11 @@ class Browser:
     # ------------------------------------------------------------- actions
     def navigate(self, url):
         def go():
-            u = url if "://" in url or url.startswith("about:") else "https://" + url
+            u = url.strip()
+            bad = u != "about:blank" and u.lower().startswith(("javascript:", "data:", "file:", "view-source:", "chrome:", "about:", "blob:", "vbscript:"))
+            u = u if "://" in u or u == "about:blank" else "https://" + u
+            if bad or (u != "about:blank" and not u.lower().startswith(("http://", "https://"))):
+                return "Error: the browser only opens http(s) web pages, not files or internal browser pages."
             self.page.goto(u, timeout=30000, wait_until="domcontentloaded")
             self._settle(); self._shot()
             return self._snapshot()

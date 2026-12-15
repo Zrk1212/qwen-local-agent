@@ -19,6 +19,7 @@ import json
 import os
 import platform
 import re
+import secrets
 import shutil
 import subprocess
 import sys
@@ -31,7 +32,7 @@ from pathlib import Path
 import uvicorn
 from starlette.applications import Starlette
 from starlette.requests import Request
-from starlette.responses import FileResponse, JSONResponse, Response, StreamingResponse
+from starlette.responses import FileResponse, JSONResponse, RedirectResponse, Response, StreamingResponse
 from starlette.routing import Mount, Route
 from starlette.staticfiles import StaticFiles
 
@@ -69,6 +70,29 @@ if os.environ.get("QWEN_FAKE"):
     chat.client = FakeClient()
 
 chat.interactive = True
+
+# A secret only this Mac user can read. The launcher passes it once in the URL, the page then holds it as a cookie,
+# and every API call must carry it. Without it another account on this Mac could drive the agent through the port.
+TOKEN_FILE = DATA / ".token"
+COOKIE = f"qwen_{PORT}"
+
+
+def _load_token() -> str:
+    try:
+        t = TOKEN_FILE.read_text().strip()
+        if len(t) >= 32:
+            os.chmod(TOKEN_FILE, 0o600)
+            return t
+    except OSError:
+        pass
+    t = secrets.token_urlsafe(32)
+    fd = os.open(TOKEN_FILE, os.O_WRONLY | os.O_CREAT | os.O_TRUNC, 0o600)
+    with os.fdopen(fd, "w") as f:
+        f.write(t)
+    return t
+
+
+TOKEN = _load_token()
 IMAGE_EXT = {".png", ".jpg", ".jpeg", ".gif", ".webp", ".heic", ".bmp"}
 HOME = str(Path.home())
 MODES = ("plan", "ask", "auto-edit", "full")
@@ -393,19 +417,66 @@ def bash_words(cmd: str) -> list[str]:
     return words
 
 
+# Substitutions, redirects, subshells, escapes and multi-line scripts can hide a second command behind an allowed
+# first word, e.g. `echo $(rm x)`. Such commands are only ever "always allowed" as the exact same text.
+BASH_COMPLEX = re.compile(r"[$`<>()\\\n]")
+
+
+def bash_is_simple(cmd: str) -> bool:
+    if BASH_COMPLEX.search(cmd):
+        return False
+    return not any(re.match(r"\w+=", seg.strip()) for seg in re.split(r"&&|\|\||[;|&]", cmd))  # FOO=bar cmd
+
+
 def rule_for(name: str, args: dict) -> list[str]:
     if name == "bash":
-        return [f"bash:{w}" for w in bash_words(args.get("command", ""))] or ["bash:"]
+        cmd = args.get("command", "").strip()
+        if not bash_is_simple(cmd):
+            return [f"bash-exact:{cmd}"]
+        return [f"bash:{w}" for w in bash_words(cmd)] or ["bash:"]
     return [name]
 
 
 READ_BROWSER = {"browser_snapshot", "browser_screenshot"}
+ASK_BROWSER = {"browser_navigate", "browser_click", "browser_type", "browser_press_key"}  # these can send data or submit forms
+RC_FILES = {".zshrc", ".zshenv", ".zprofile", ".zlogin", ".zlogout", ".bashrc", ".bash_profile", ".bash_login", ".profile", ".gitconfig", ".npmrc"}
+
+
+def protected_edit(ctx: "Ctx", args: dict) -> bool:
+    """Files that run code at login or in every shell, or that set what Qwen itself may do.
+    Changing one always needs the user's OK, in every mode, and can't be always-allowed."""
+    if "path" not in args:
+        return False
+    try:
+        p, home, data = T.resolve(ctx, args["path"]), Path.home().resolve(), DATA.resolve()
+    except (OSError, ValueError):
+        return True
+    if p.parent == home and p.name in RC_FILES:
+        return True
+    for d in (home / "Library" / "LaunchAgents", home / ".local" / "bin", home / ".config" / "git", APP.resolve(), data / "commands", data / "bin"):
+        if d == p or d in p.parents:
+            return True
+    if p in {data / n for n in ("mcp.json", "settings.json", "AGENTS.md", "local.env", ".token", "chat.py", "agent.py", "install.sh")}:
+        return True
+    return "/.git/hooks/" in str(p) + "/"
+
+
+def strict_reason(ctx: "Ctx", name: str, args: dict, group: str) -> str | None:
+    """Reasons that hold in every mode and that "always allow" can't switch off."""
+    if T.touches_secret(ctx, name, args):
+        return "This touches a file that may hold passwords or keys."
+    if group == "edit" and protected_edit(ctx, args):
+        return "This changes a file that controls how your Mac or Qwen starts up or what Qwen is allowed to do."
+    if name == "browser_navigate" and T.url_check(str(args.get("url", "")))[0] == "ask":
+        return "Open a page on this Mac or your home network"
+    return None
 
 
 def needs_approval(c: dict, ctx: Ctx, name: str, args: dict, group: str) -> str | None:
     """Return a reason to ask the user, or None to go ahead."""
-    if T.touches_secret(ctx, name, args):
-        return "This touches a file that may hold passwords or keys."
+    strict = strict_reason(ctx, name, args, group)
+    if strict:
+        return strict
     if ctx.run.tainted and group in ("exec", "edit", "browser") and name not in READ_BROWSER:
         return "Something Qwen read this turn looked like a prompt injection, so every action now needs your OK."
     allowed = set(c.get("allow", []))
@@ -413,8 +484,12 @@ def needs_approval(c: dict, ctx: Ctx, name: str, args: dict, group: str) -> str 
         return None
     if group == "exec" and c["mode"] != "full":
         return "Run a command on your Mac" if name == "bash" else "Use an outside tool"
+    if group == "browser" and name in ASK_BROWSER and c["mode"] != "full":
+        return "Use the browser"
     if group == "edit" and c["mode"] == "ask":
         return "Change a file"
+    if group == "edit" and c["mode"] != "full" and T.edit_outside(ctx, args):
+        return "Change a file outside the working folder"
     if T.outside_folder(ctx, name, args) and c["mode"] == "ask":
         return "Read outside the working folder"
     return None
@@ -460,9 +535,14 @@ def wait_for_user(run: Run, req: dict, block: dict | None, choices: tuple) -> di
 
 def ask_permission(run: Run, ctx: Ctx, name: str, args: dict, reason: str, block: dict, label: str) -> tuple[str, str]:
     words = bash_words(args.get("command", "")) if name == "bash" else []
-    always = (f"Always allow `{'`, `'.join(dict.fromkeys(words))}` commands in this chat" if words
-              else f"Always allow {label} in this chat")
-    if T.touches_secret(ctx, name, args) or run.tainted:
+    if name == "bash" and not bash_is_simple(args.get("command", "").strip()):
+        always = "Always allow this exact command in this chat"
+    elif words:
+        always = f"Always allow `{'`, `'.join(dict.fromkeys(words))}` commands in this chat"
+    else:
+        always = f"Always allow {label} in this chat"
+    group = T.TOOLS[name][2] if name in T.TOOLS else "exec"
+    if strict_reason(ctx, name, args, group) or run.tainted:
         always = ""
     req = {"type": "permission", "id": uuid.uuid4().hex[:10], "tool_id": block["id"], "tool": name, "label": label, "reason": reason,
            "summary": T.summary(name, args) if name in T.TOOLS else json.dumps(args, ensure_ascii=False)[:600],
@@ -865,6 +945,8 @@ def guard_request(request: Request) -> Response | None:
     """Only this Mac's own page may call the API: blocks other websites and DNS rebinding."""
     if request.headers.get("host", "") not in (f"127.0.0.1:{PORT}", f"localhost:{PORT}"):
         return JSONResponse({"error": "bad host"}, 403)
+    if not secrets.compare_digest(request.cookies.get(COOKIE, ""), TOKEN):
+        return JSONResponse({"error": "Open Qwen from the Qwen app (or run qwen-ui) to sign this window in."}, 403)
     if request.method != "GET" and request.headers.get("x-qwen") != "1":
         return JSONResponse({"error": "forbidden"}, 403)
     if request.url.path.startswith("/api/") and request.method == "GET" and request.headers.get("sec-fetch-site") not in (None, "same-origin", "none"):
@@ -909,9 +991,17 @@ def _asset_url(m: re.Match) -> str:
 
 
 async def index(request: Request):
-    blocked = guard_request(request)
-    if blocked:
-        return blocked
+    if request.headers.get("host", "") not in (f"127.0.0.1:{PORT}", f"localhost:{PORT}"):
+        return JSONResponse({"error": "bad host"}, 403)
+    key = request.query_params.get("k", "")
+    if key and secrets.compare_digest(key, TOKEN):  # first open from the launcher: swap the key for a cookie
+        resp = RedirectResponse("/", status_code=303)
+        resp.set_cookie(COOKIE, TOKEN, max_age=31536000, httponly=True, samesite="lax", path="/")
+        return resp
+    if not secrets.compare_digest(request.cookies.get(COOKIE, ""), TOKEN):
+        return Response("<!doctype html><meta charset=utf-8><title>Qwen</title><body style='font:16px system-ui;margin:15vh auto;max-width:28em'>"
+                        "<h3>Open Qwen from the Qwen app</h3><p>This window isn't signed in. Close it, then double-click Qwen in your "
+                        "Applications folder, or run <code>qwen-ui</code> in Terminal.</p>", status_code=403, media_type="text/html; charset=utf-8")
     html = (STATIC / "index.html").read_text(encoding="utf-8")
     html = re.sub(r'"(/static/[^"?]+\.(?:css|js))"', _asset_url, html)
     return Response(html, media_type="text/html; charset=utf-8", headers={"Cache-Control": "no-store"})

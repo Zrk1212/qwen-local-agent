@@ -112,6 +112,22 @@ def _public_url(url: str) -> str | None:
     return None
 
 
+def safe_get(url: str, max_hops: int = 6):
+    """GET a public URL, following redirects by hand so every hop is checked by _public_url.
+    Returns (response, None) or (None, error). A page can't bounce the reader to this Mac or the home network.
+    (The address is checked just before connecting, not pinned, so a hostile DNS server could still race it.)"""
+    for _ in range(max_hops):
+        err = _public_url(url)
+        if err:
+            return None, err
+        r = http.get(url, follow_redirects=False)
+        if r.is_redirect and r.headers.get("location"):
+            url = str(r.url.join(r.headers["location"]))
+            continue
+        return r, None
+    return None, "Error: too many redirects."
+
+
 def _pdf_text(data: bytes) -> str:
     from pypdf import PdfReader
     reader = PdfReader(io.BytesIO(data))
@@ -138,10 +154,9 @@ def _paged(text: str, part: int) -> str:
 
 def read_page(url: str, part: int = 1) -> str:
     if url not in page_cache:
-        err = _public_url(url)
+        r, err = safe_get(url)
         if err:
             return err
-        r = http.get(url)
         ctype = r.headers.get("content-type", "").lower()
         if "pdf" in ctype or url.lower().split("?")[0].endswith(".pdf"):
             text = _pdf_text(r.content)
@@ -331,10 +346,9 @@ def read_knowledge(name: str, part: int = 1) -> str:
 def _image_bytes(source: str) -> bytes | str:
     from PIL import Image
     if source.startswith(("http://", "https://")):
-        err = _public_url(source)
+        r, err = safe_get(source)
         if err:
             return err
-        r = http.get(source)
         if r.status_code != 200 or "image" not in r.headers.get("content-type", ""):
             return f"Error: that URL did not return an image (HTTP {r.status_code})."
         raw = r.content

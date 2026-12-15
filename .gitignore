@@ -4,6 +4,7 @@ __pycache__/
 .DS_Store
 # everything below is per-machine data, never committed
 local.env
+.token
 settings.json
 memory.md
 mcp.json

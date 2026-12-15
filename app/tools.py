@@ -55,6 +55,37 @@ SECRET_PATH = re.compile(r"(/\.ssh/|/\.aws/|/\.gnupg/|/\.netrc$|/Library/Keychai
                          r"(^|/)\.env(\.[\w.-]+)?$|id_(rsa|ed25519|ecdsa)|\.pem$|\.p12$|credentials(\.json)?$|secrets?\.(json|ya?ml|toml)$)", re.I)
 
 
+APP_PORTS = {int(os.environ.get("QWEN_PORT") or 8484), 11434}  # this app and Ollama: never browsable by the agent
+
+
+def url_check(url: str) -> tuple[str, str]:
+    """Judge a URL the agent wants its browser to open. Returns (verdict, message):
+    "block" = never, "ask" = only with the user's OK (this Mac or the home network), "" = fine."""
+    import ipaddress
+    import socket
+    from urllib.parse import urlparse
+    u = url.strip()
+    if u == "about:blank":
+        return "", ""
+    if re.match(r"(?i)(javascript|data|file|view-source|chrome|about|blob|vbscript):", u):
+        return "block", "Error: the browser only opens http(s) web pages, not files or internal browser pages."
+    if "://" not in u:
+        u = "https://" + u
+    p = urlparse(u)
+    if p.scheme not in ("http", "https") or not p.hostname:
+        return "block", "Error: the browser only opens http(s) web pages, not files or internal browser pages."
+    try:
+        port = p.port or (443 if p.scheme == "https" else 80)
+        ips = [ipaddress.ip_address(i[4][0]) for i in socket.getaddrinfo(p.hostname, None)]
+    except (socket.gaierror, ValueError):
+        return "", ""  # can't be resolved (or a bad port): the browser will report the error itself
+    if all(ip.is_global for ip in ips):
+        return "", ""
+    if any(ip.is_loopback or ip.is_unspecified for ip in ips) and port in APP_PORTS:
+        return "block", "Error: Qwen's browser can't open Qwen's own server or Ollama."
+    return "ask", "Open a page on this Mac or your home network"
+
+
 def blocked_reason(command: str) -> str | None:
     for pat, why in BLOCKED:
         if re.search(pat, command):
@@ -327,6 +358,9 @@ def open_on_mac(ctx, target: str) -> str:
 # ------------------------------------------------------------------ browser
 
 def browser_navigate(ctx, url: str) -> str:
+    verdict, msg = url_check(url)
+    if verdict == "block":
+        return msg
     return browser.navigate(url)
 
 
@@ -496,8 +530,20 @@ def touches_secret(ctx, name: str, args: dict) -> bool:
     if name in ("read_file", "write_file", "edit_file", "multi_edit", "list_dir", "grep", "glob"):
         return is_secret(resolve(ctx, args.get("path", ".")))
     if name == "bash":
-        return bool(SECRET_PATH.search(args.get("command", "").replace(" ", "/ ")))
+        # Best effort only: this reads the command as text, so it catches the plain cases (and the same paths
+        # written with quotes or backslashes), not every way a shell can spell a path. The real protection for
+        # commands is that they need the user's OK in every mode except Full.
+        cmd = re.sub(r"[\"'\\]", "", args.get("command", ""))
+        return bool(SECRET_PATH.search(cmd.replace(" ", "/ ")))
     return False
+
+
+def edit_outside(ctx, args: dict) -> bool:
+    """True when a file-changing tool targets a path outside the chat's working folder."""
+    if "path" not in args:
+        return False
+    p, base = resolve(ctx, args["path"]), Path(ctx.cwd).resolve()
+    return base != p and base not in p.parents
 
 
 def outside_folder(ctx, name: str, args: dict) -> bool:

@@ -34,6 +34,19 @@ Pass `--model <name>` to choose a different one, or `--skip-models` to skip the 
 - `qwen` is the terminal chat (web tools only, no shell).
 - Each chat has a permission mode: plan, ask, auto-edit or full. Start with **ask**.
 
+## Safety
+
+- Commands, browser actions that can send data (open a page, click, type, press a key) and file changes ask first.
+  **auto-edit** stops asking for file changes inside the chat's working folder; **full** stops asking for almost everything.
+- Some things ask in every mode and can't be always-allowed: files that may hold passwords or keys, shell startup
+  files, LaunchAgents, `~/.local/bin`, git hooks, Qwen's own code and settings, and pages on this Mac or the home network.
+- The browser only opens http(s) pages and can never open Qwen's own server or Ollama. The page reader checks every redirect.
+- "Always allow" covers a command by its first word only when the command is plain. Anything with `$`, backticks,
+  redirects, parentheses or a `VAR=` prefix is allowed only as that exact text.
+- The server answers only a window opened by `qwen-ui`, which signs it in with a key stored in `.token` (readable only by you).
+- The password-file check on terminal commands reads the command as text. It catches the plain cases, not every
+  way a shell can spell a path, so read commands before you approve them.
+
 ## Where things live
 
 | Path | What |

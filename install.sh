@@ -149,7 +149,9 @@ else
   i=0; while [ $i -lt 120 ] && ! curl -s -o /dev/null --max-time 1 "$URL"; do sleep 0.25; i=$((i+1)); done
 fi
 OK=1
-if curl -s --max-time 5 "$URL" | grep -qi "<html"; then echo "    server: OK ($URL)"; else echo "    server: FAILED. See ~/Library/Logs/qwen-ui.log"; OK=0; fi
+JAR="$(mktemp)"
+if curl -s -L --max-time 10 -c "$JAR" -b "$JAR" "$URL?k=$(cat .token 2>/dev/null)" | grep -q 'id="greet"'; then echo "    server: OK ($URL)"; else echo "    server: FAILED. See ~/Library/Logs/qwen-ui.log"; OK=0; fi
+rm -f "$JAR"
 if [ -n "$STARTED" ]; then kill "$STARTED" 2>/dev/null || true; wait "$STARTED" 2>/dev/null || true; fi
 
 if [ -z "$SKIP_MODELS" ]; then
