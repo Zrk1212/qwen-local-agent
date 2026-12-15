@@ -475,7 +475,7 @@ def protected_edit(ctx: "Ctx", args: dict) -> bool:
     for d in (home / "Library" / "LaunchAgents", home / ".local" / "bin", home / ".config" / "git", APP.resolve(), data / "commands", data / "bin"):
         if s == low(d) or s.startswith(low(d) + "/"):
             return True
-    if s in {low(data / n) for n in ("mcp.json", "settings.json", "AGENTS.md", "local.env", ".token", ".nonce", "chat.py", "agent.py", "install.sh")}:
+    if s in {low(data / n) for n in ("mcp.json", "settings.json", "AGENTS.md", "local.env", ".token", ".nonce", ".signin.html", "chat.py", "agent.py", "install.sh")}:
         return True
     return "/.git/hooks/" in s + "/"
 
